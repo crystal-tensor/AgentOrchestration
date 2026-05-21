@@ -29,12 +29,26 @@ class Config:
         # Atomic swap - only update _data after successful validation
         self._data = new_data
 
+    def _parse_env_value(self, value: str) -> Any:
+        """Parse environment variable value to appropriate type.
+        
+        Handles boolean-like strings and preserves other values as-is.
+        """
+        # Boolean parsing (case-insensitive)
+        lower = value.lower()
+        if lower in ('true', 'yes', '1', 'on'):
+            return True
+        if lower in ('false', 'no', '0', 'off'):
+            return False
+        return value
+
     def _load_env_overrides(self) -> None:
         prefix = "AO_"
         for key, value in os.environ.items():
             if key.startswith(prefix):
                 config_key = key[len(prefix):].lower().replace("_", ".")
-                self._set_nested(config_key, value)
+                parsed_value = self._parse_env_value(value)
+                self._set_nested(config_key, parsed_value)
 
     def _set_nested(self, key: str, value: Any) -> None:
         parts = key.split(".")

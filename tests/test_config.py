@@ -205,3 +205,40 @@ class TestConfigAtomicReload:
 # 2026-02-11T19:28:37 update
 
 # 2026-04-17T10:00:53 update
+
+
+class TestConfigBooleanParsing:
+    """Regression tests for boolean env parsing (Bounty #1036)."""
+
+    def test_env_true_values(self, monkeypatch):
+        config = Config()
+        for val in ('true', 'True', 'TRUE', 'yes', 'Yes', '1', 'on', 'On'):
+            monkeypatch.setenv('AO_FEATURE', val)
+            config._load_env_overrides()
+            assert config.get('feature') is True, f'{val} should be True'
+            monkeypatch.delenv('AO_FEATURE')
+
+    def test_env_false_values(self, monkeypatch):
+        config = Config()
+        for val in ('false', 'False', 'FALSE', 'no', 'No', '0', 'off', 'Off'):
+            monkeypatch.setenv('AO_FEATURE', val)
+            config._load_env_overrides()
+            assert config.get('feature') is False, f'{val} should be False'
+            monkeypatch.delenv('AO_FEATURE')
+
+    def test_env_non_boolean_preserved(self, monkeypatch):
+        config = Config()
+        monkeypatch.setenv('AO_NAME', 'myapp')
+        config._load_env_overrides()
+        assert config.get('name') == 'myapp'
+
+    def test_env_false_not_truthy(self, monkeypatch, tmp_path):
+        """Regression: 'false' string must not be truthy in checks."""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"feature": {"enabled": true}}')
+        config = Config(str(config_file))
+        monkeypatch.setenv('AO_FEATURE_ENABLED', 'false')
+        config._load_env_overrides()
+        assert config.get('feature.enabled') is False
+        if config.get('feature.enabled'):
+            pytest.fail("'false' string is truthy, should be falsy")
