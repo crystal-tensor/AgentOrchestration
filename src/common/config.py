@@ -13,8 +13,21 @@ class Config:
         self._load_env_overrides()
 
     def load(self, path: str) -> None:
+        """Load config from file with atomic reload.
+        
+        Parses and validates into local variable before swapping.
+        Prevents partial state on reload failure.
+        """
         with open(path) as f:
-            self._data = json.load(f)
+            # Parse into local first to avoid partial state
+            new_data = json.load(f)
+        
+        # Validate structure (must be dict)
+        if not isinstance(new_data, dict):
+            raise ValueError(f"Config must be a JSON object, got {type(new_data).__name__}")
+        
+        # Atomic swap - only update _data after successful validation
+        self._data = new_data
 
     def _load_env_overrides(self) -> None:
         prefix = "AO_"

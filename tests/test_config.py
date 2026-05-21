@@ -32,7 +32,77 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
-# 2019-02-01T18:58:35 update
+class TestConfigAtomicReload:
+    """Regression tests for atomic config reload (Bounty #1182).
+    
+    Verifies that a failed reload does not leave mixed old and new settings.
+    """
+
+    def test_atomic_reload_preserves_old_on_failure(self, tmp_path):
+        """A reload from malformed file must not corrupt existing config."""
+        # Start with valid config
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "original", "port": 8080}}')
+        config = Config(str(config_file))
+        assert config.get("app.name") == "original"
+        assert config.get("app.port") == 8080
+
+        # Overwrite with invalid JSON
+        config_file.write_text('{"app": {"name": "new", "port":')
+
+        # Reload should raise, old data intact
+        import json
+        with pytest.raises(json.JSONDecodeError):
+            config.load(str(config_file))
+
+        # Old values preserved
+        assert config.get("app.name") == "original"
+        assert config.get("app.port") == 8080
+
+    def test_atomic_reload_success(self, tmp_path):
+        """A successful reload swaps config atomically."""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "v1", "port": 8080}}')
+        config = Config(str(config_file))
+
+        # Overwrite with new valid config
+        config_file.write_text('{"app": {"name": "v2", "port": 9090}}')
+        config.load(str(config_file))
+
+        assert config.get("app.name") == "v2"
+        assert config.get("app.port") == 9090
+
+    def test_atomic_reload_rejects_non_dict(self, tmp_path):
+        """A non-dict JSON value must be rejected without corrupting state."""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"key": "value"}')
+        config = Config(str(config_file))
+
+        # Overwrite with a JSON array (not an object)
+        config_file.write_text('[1, 2, 3]')
+        with pytest.raises(ValueError, match="Config must be a JSON object"):
+            config.load(str(config_file))
+
+        # Old data preserved
+        assert config.get("key") == "value"
+
+    def test_atomic_reload_partial_failure(self, tmp_path):
+        """Even if new config has different keys, failure must preserve all old data."""
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"a": 1, "b": 2, "c": 3}')
+        config = Config(str(config_file))
+
+        # Corrupt file
+        config_file.write_text('{"a": 10, "b":')
+        import json
+        with pytest.raises(json.JSONDecodeError):
+            config.load(str(config_file))
+
+        # All old keys preserved
+        assert config.get("a") == 1
+        assert config.get("b") == 2
+        assert config.get("c") == 3
+
 
 # 2019-07-31T13:45:15 update
 
