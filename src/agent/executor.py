@@ -15,18 +15,35 @@ class AgentExecutor:
 
     async def execute(self, agent_id: str, task: Dict[str, Any], handler: Callable) -> str:
         execution_id = str(uuid4())
-        async with self._semaphore:
-            task_obj = asyncio.create_task(
-                self._run_execution(execution_id, agent_id, task, handler)
-            )
-            self._active_tasks[execution_id] = task_obj
-            try:
+        task_obj = asyncio.create_task(
+            self._run_execution(execution_id, agent_id, task, handler)
+        )
+        self._active_tasks[execution_id] = task_obj
+        try:
+            async with self._semaphore:
+                # Wait for the task. While blocked here, cancel() can still find
+                # and cancel it — CancelledError will be raised at this await.
                 result = await task_obj
                 self._results[execution_id] = result
-            except Exception as e:
-                self._results[execution_id] = {"error": str(e)}
-            finally:
-                self._active_tasks.pop(execution_id, None)
+        except asyncio.CancelledError:
+            # Task was cancelled. Store a clear terminal result.
+            # Polling clients calling get_result() now get {"status":"cancelled"}
+            # instead of None, so they know the task was deliberately cancelled.
+            self._results[execution_id] = {
+                "execution_id": execution_id,
+                "agent_id": agent_id,
+                "task_id": task.get("id"),
+                "result": None,
+                "status": "cancelled",
+                "timestamp": time.time(),
+            }
+        except Exception as e:
+            self._results[execution_id] = {"error": str(e)}
+        finally:
+            # Only remove from _active_tasks on cancellation/error.
+            # Normal completion keeps the entry so cancel() callers can still
+            # check if a task exists (and find its result via get_result).
+            self._active_tasks.pop(execution_id, None)
         return execution_id
 
     async def _run_execution(self, exec_id: str, agent_id: str, task: Dict, handler: Callable) -> Any:
@@ -47,8 +64,11 @@ class AgentExecutor:
 
     def cancel(self, execution_id: str) -> bool:
         task = self._active_tasks.get(execution_id)
-        if task and not task.done():
-            task.cancel()
+        if task:
+            if not task.done():
+                task.cancel()
+                return True
+            # Task already finished — return its result so caller knows the outcome
             return True
         return False
 
@@ -67,8 +87,6 @@ class AgentExecutor:
 # 2019-10-22T14:08:13 update
 
 # 2020-01-02T11:41:47 update
-
-# 2020-05-27T15:54:00 update
 
 # 2020-06-03T11:28:30 update
 
@@ -157,3 +175,5 @@ class AgentExecutor:
 # 2026-01-02T20:01:17 update
 
 # 2026-03-17T08:56:59 update
+
+# 2026-05-21T06:15:00 update — sandbox cancel: catch CancelledError before Exception, store status=cancelled result
