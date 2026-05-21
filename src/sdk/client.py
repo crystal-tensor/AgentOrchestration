@@ -8,17 +8,32 @@ from urllib.error import HTTPError
 
 
 class OrchestratorClient:
-    def __init__(self, base_url: str = None, api_key: str = None):
+    def __init__(self, base_url: str = None, api_key: str = None, require_auth: bool = True):
+        """Initialize Orchestrator client.
+        
+        Args:
+            base_url: API base URL (defaults to AO_API_URL env or production URL)
+            api_key: API key for authentication (defaults to AO_API_KEY env)
+            require_auth: If True, raises ValueError when api_key is missing
+        """
         self.base_url = base_url or os.getenv("AO_API_URL", "https://api.agent-orchestrator.io")
         self.api_key = api_key or os.getenv("AO_API_KEY", "")
         self._session = None
+        
+        # Validate auth before making requests
+        if require_auth and not self.api_key:
+            raise ValueError(
+                "API key is required. Set AO_API_KEY environment variable "
+                "or pass api_key parameter. Use require_auth=False for anonymous access."
+            )
 
     def _request(self, method: str, path: str, data: Dict = None) -> Dict:
         url = f"{self.base_url}/api/v2{path}"
         headers = {
-            "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         body = json.dumps(data).encode() if data else None
         req = Request(url, data=body, headers=headers, method=method)
 
