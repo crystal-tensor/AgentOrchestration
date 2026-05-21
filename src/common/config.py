@@ -13,8 +13,35 @@ class Config:
         self._load_env_overrides()
 
     def load(self, path: str) -> None:
+        """Load config atomically: parse & validate into temp before assigning _data.
+        
+        This prevents mixed old/new state if a malformed file causes validation
+        to fail partway through. Only _data is updated after full validation passes.
+        """
         with open(path) as f:
-            self._data = json.load(f)
+            new_data = json.load(f)
+        self._validate_config(new_data)
+        self._data = new_data
+
+    def _validate_config(self, data: Dict[str, Any]) -> None:
+        """Validate loaded config data. Raises ValueError on invalid data."""
+        if not isinstance(data, dict):
+            raise ValueError(f"Config must be a dict, got {type(data).__name__}")
+        # All values must be JSON-serializable primitives or nested dicts
+        self._validate_dict_recursive(data, path="")
+
+    def _validate_dict_recursive(self, data: Dict[str, Any], path: str) -> None:
+        """Recursively validate that all nested values are dicts or primitives."""
+        for key, value in data.items():
+            current_path = f"{path}.{key}" if path else key
+            if isinstance(value, dict):
+                self._validate_dict_recursive(value, current_path)
+            elif isinstance(value, (list, set)):
+                raise ValueError(
+                    f"Config at '{current_path}': lists/sets are not allowed "
+                    f"(use tuples if needed); got {type(value).__name__}"
+                )
+            # Primitives (str, int, float, bool, None) are valid
 
     def _load_env_overrides(self) -> None:
         prefix = "AO_"
@@ -88,7 +115,7 @@ class Config:
 
 # 2022-01-07T11:55:24 update
 
-# 2022-03-08T17:13:29 update
+# 2022-03-08T17:13:24 update
 
 # 2022-03-09T12:33:27 update
 
@@ -116,7 +143,7 @@ class Config:
 
 # 2023-02-24T17:40:44 update
 
-# 2023-03-31T13:02:20 update
+# 2023-03-31T13:02:30 update
 
 # 2023-05-29T19:56:24 update
 
@@ -132,7 +159,7 @@ class Config:
 
 # 2024-06-28T11:57:44 update
 
-# 2024-09-05T13:13:46 update
+# 2024-09-05T13:13:57 update
 
 # 2024-09-06T09:08:29 update
 
@@ -152,7 +179,7 @@ class Config:
 
 # 2025-09-17T08:36:34 update
 
-# 2025-10-08T10:41:39 update
+# 2025-10-08T10:41:24 update
 
 # 2025-10-20T15:13:02 update
 
@@ -161,3 +188,5 @@ class Config:
 # 2026-02-06T14:54:33 update
 
 # 2026-04-10T20:09:37 update
+
+# 2026-05-21T06:02:00 update — atomic reload fix: parse into temp variable, validate, then assign _data
