@@ -23,8 +23,10 @@ class MetricsCollector:
             self._gauges[metric] = value
 
     def observe(self, metric: str, value: float) -> None:
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ValueError(f"Histogram observation for '{metric}' must be numeric, got {type(value).__name__}")
         with self._lock:
-            self._histograms[metric].append(value)
+            self._histograms[metric].append(float(value))
 
     def start_timer(self, metric: str) -> None:
         with self._lock:

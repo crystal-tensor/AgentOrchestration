@@ -135,4 +135,23 @@ class TestMetricsCollector:
 
 # 2026-03-24T19:28:19 update
 
+    def test_observe_rejects_none(self):
+        with pytest.raises(ValueError, match="must be numeric"):
+            self.metrics.observe("bad.metric", None)
+
+    def test_observe_rejects_string(self):
+        with pytest.raises(ValueError, match="must be numeric"):
+            self.metrics.observe("bad.metric", "1.5")
+
+    def test_observe_rejects_boolean(self):
+        with pytest.raises(ValueError, match="must be numeric"):
+            self.metrics.observe("bad.metric", True)
+
+    def test_observe_accepts_int_and_float(self):
+        self.metrics.observe("good.int", 42)
+        self.metrics.observe("good.float", 3.14)
+        snapshot = self.metrics.snapshot()
+        assert snapshot["histograms"]["good.int"]["count"] == 1
+        assert snapshot["histograms"]["good.float"]["count"] == 1
+
 # 2026-04-10T18:10:10 update
